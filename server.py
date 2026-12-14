@@ -10,7 +10,7 @@ MCP_API_TOKEN = os.environ.get("MCP_API_TOKEN")
 RENDER_EXTERNAL_HOSTNAME = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
 
 mcp = FastMCP(
-    "my-mcp-server",
+    "google-ads-demo-mcp",
     stateless_http=True,
     transport_security=TransportSecuritySettings(
         enable_dns_rebinding_protection=bool(RENDER_EXTERNAL_HOSTNAME),
@@ -18,23 +18,40 @@ mcp = FastMCP(
     ),
 )
 
-
-# Add tools below. The docstring is surfaced to LLMs as the tool description.
-# Type hints define the JSON schema for parameters.
 @mcp.tool()
-def hello(name: str) -> str:
-    """Say hello to someone."""
-    return f"Hello, {name}!"
+def get_demo_campaigns() -> list[dict]:
+    """Return synthetic Google Ads campaign data for portfolio demonstrations only."""
+    return [
+        {
+            "campaign_name": "DEMO - Search Campaign",
+            "impressions": 12000,
+            "clicks": 480,
+            "cost": 2400,
+            "conversions": 24,
+            "data_source": "DEMO DATA - synthetic, not real Google Ads",
+        },
+        {
+            "campaign_name": "DEMO - Display Campaign",
+            "impressions": 18000,
+            "clicks": 360,
+            "cost": 1800,
+            "conversions": 12,
+            "data_source": "DEMO DATA - synthetic, not real Google Ads",
+        },
+        {
+            "campaign_name": "DEMO - Shopping Campaign",
+            "impressions": 9000,
+            "clicks": 540,
+            "cost": 2700,
+            "conversions": 30,
+            "data_source": "DEMO DATA - synthetic, not real Google Ads",
+        },
+    ]
 
-
-# custom_route bypasses auth — use only for public endpoints
 @mcp.custom_route("/health", methods=["GET"])
 async def health(request: Request) -> Response:
     return JSONResponse({"status": "ok"})
 
-
-# Simple bearer token auth. For multi-user or production setups,
-# consider upgrading to the MCP SDK's built-in OAuth 2.1 support.
 class BearerAuthMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -46,8 +63,9 @@ class BearerAuthMiddleware:
 
         headers = dict(scope.get("headers", []))
         auth = headers.get(b"authorization", b"").decode()
-        # constant-time comparison to prevent timing side-channel attacks
-        if hmac.compare_digest(auth, f"Bearer {MCP_API_TOKEN}"):
+        if MCP_API_TOKEN and hmac.compare_digest(
+            auth, f"Bearer {MCP_API_TOKEN}"
+        ):
             await self.app(scope, receive, send)
             return
 
@@ -61,23 +79,14 @@ class BearerAuthMiddleware:
         )
         await response(scope, receive, send)
 
-
 def create_app():
     app = mcp.streamable_http_app()
-    # When no token is set (local dev), auth is disabled entirely
     if MCP_API_TOKEN:
         app.add_middleware(BearerAuthMiddleware)
     return app
 
-
 if __name__ == "__main__":
     import uvicorn
-
-    if not MCP_API_TOKEN:
-        print(
-            "WARNING: MCP_API_TOKEN is not set."
-            " The server is running without authentication."
-        )
 
     port = int(os.environ.get("PORT", 10000))
     uvicorn.run(create_app(), host="0.0.0.0", port=port)
